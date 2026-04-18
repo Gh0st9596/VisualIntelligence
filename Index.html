@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Visual Intelligence</title>
+    <style>
+        body { margin: 0; background: #000; color: white; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; height: 100vh; }
+        #wrapper { position: relative; width: 92vw; height: 65vh; margin-top: 20px; border-radius: 30px; overflow: hidden; border: 1px solid #333; }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        .controls { margin-top: 20px; display: flex; gap: 10px; }
+        .btn { background: #333; color: white; border: none; padding: 15px 25px; border-radius: 20px; font-weight: bold; cursor: pointer; }
+        #drawer { position: fixed; bottom: -100%; left: 0; right: 0; background: #1c1c1e; padding: 30px; transition: 0.3s; border-top: 1px solid #444; border-radius: 20px 20px 0 0; max-height: 40vh; overflow-y: auto; }
+        #drawer.active { bottom: 0; }
+    </style>
+</head>
+<body>
+
+    <div id="wrapper">
+        <video id="v" autoplay playsinline></video>
+    </div>
+
+    <div class="controls">
+        <button class="btn" onclick="run()">ANALYZE</button>
+        <button class="btn" onclick="localStorage.clear();location.reload();">RESET</button>
+    </div>
+
+    <div id="drawer" onclick="this.classList.remove('active')">
+        <div id="out">Processing...</div>
+    </div>
+
+    <script>
+        let KEY = localStorage.getItem('v_key_final');
+        const v = document.getElementById('v');
+        const d = document.getElementById('drawer');
+        const o = document.getElementById('out');
+
+        if (!KEY) {
+            KEY = prompt("Enter Gemini API Key:");
+            if (KEY) localStorage.setItem('v_key_final', KEY.trim());
+        }
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(s => v.srcObject = s);
+
+        async function run() {
+            if (!KEY) return location.reload();
+            o.innerText = "Connecting to Google AI...";
+            d.classList.add('active');
+
+            const canvas = document.createElement('canvas');
+            canvas.width = v.videoWidth;
+            canvas.height = v.videoHeight;
+            canvas.getContext('2d').drawImage(v, 0, 0);
+            const b64 = canvas.toDataURL('image/jpeg', 0.7).split(',')[1];
+
+            // Using the most basic URL possible
+            const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + KEY;
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: "What is this? 2 facts." }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }]
+                    })
+                });
+
+                const json = await response.json();
+                if (json.error) {
+                    o.innerText = "Error: " + json.error.message;
+                } else {
+                    o.innerText = json.candidates[0].content.parts[0].text;
+                }
+            } catch (err) {
+                // This is where the CSP block happens
+                o.innerHTML = "<b>STILL BLOCKED BY BROWSER</b><br><br>Neocities security is too strong. Try this:<br>1. Copy your code.<br>2. Go to <b>Codepen.io</b> (it's free).<br>3. Paste it there. It will work instantly because Codepen allows Google connections!";
+            }
+        }
+    </script>
+</body>
+</html>
